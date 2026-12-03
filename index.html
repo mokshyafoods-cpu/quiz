@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101827">
+    <meta name="description" content="An offline-ready classroom IT quiz presentation system.">
+    <title>IT Quiz | Classroom Edition</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-shell">
+        <header class="app-header">
+            <a class="brand" href="#" aria-label="IT Quiz home">
+                <span class="brand-mark" aria-hidden="true">IT</span>
+                <span><strong>IT QUIZ</strong><small>CLASSROOM EDITION</small></span>
+            </a>
+            <div class="header-actions">
+                <span class="connection-status" id="connection-status" role="status">Checking offline support…</span>
+                <button class="button button-secondary" id="open-question-bank" type="button">All Questions &amp; Answers</button>
+                <button class="button button-quiet" id="restart-quiz" type="button">Restart Quiz</button>
+            </div>
+        </header>
+
+        <main>
+            <section class="screen start-screen" id="start-screen">
+                <div class="eyebrow">THE CLASSROOM CHALLENGE</div>
+                <h1>Ready to test<br><span>your IT knowledge?</span></h1>
+                <p class="intro-copy">Choose a round to get started. Your progress is saved on this device.</p>
+                <div class="round-picker" id="round-picker" aria-label="Select a round"></div>
+                <div class="start-actions">
+                    <button class="button button-primary button-large" id="start-quiz" type="button">Start Quiz <span aria-hidden="true">→</span></button>
+                    <span class="helper-copy">Or select a round above</span>
+                </div>
+            </section>
+
+            <section class="screen grid-screen" id="grid-screen" hidden>
+                <div class="screen-heading">
+                    <div>
+                        <div class="eyebrow" id="grid-round-kicker">ROUND 1</div>
+                        <h1>Choose a question</h1>
+                        <p class="intro-copy" id="grid-description">Select any available number to begin.</p>
+                    </div>
+                    <button class="button button-quiet" id="grid-home" type="button">← All Rounds</button>
+                </div>
+                <div class="grid-legend" aria-label="Question status legend">
+                    <span><i class="legend-dot"></i> Available</span>
+                    <span><i class="legend-dot current-dot"></i> Current</span>
+                    <span><i class="legend-dot complete-dot"></i> Completed</span>
+                </div>
+                <div class="question-grid" id="question-grid" aria-label="Question numbers"></div>
+                <p class="empty-round-message" id="empty-round-message" hidden>
+                    This round has no questions yet. Add questions to <code>js/questions.js</code> to configure it.
+                </p>
+            </section>
+
+            <section class="screen question-screen" id="question-screen" hidden>
+                <div class="question-topbar">
+                    <div>
+                        <div class="eyebrow" id="question-round">ROUND 1</div>
+                        <p class="question-position" id="question-position">QUESTION 1</p>
+                    </div>
+                    <div class="timer-card" id="timer-card" aria-live="polite">
+                        <span class="timer-label" id="timer-label">TIME LEFT</span>
+                        <strong class="timer-value" id="timer-value">25</strong>
+                        <span class="timer-state" id="timer-state"></span>
+                    </div>
+                </div>
+                <div class="question-content">
+                    <div class="eyebrow">THE QUESTION</div>
+                    <div class="question-category" id="question-category" hidden></div>
+                    <h1 class="question-text" id="question-text"></h1>
+                    <div class="answer-panel" id="answer-panel" hidden>
+                        <div class="eyebrow">CORRECT ANSWER</div>
+                        <p id="answer-text"></p>
+                    </div>
+                </div>
+                <div class="host-controls">
+                    <button class="button button-primary" id="toggle-answer" type="button">Show Answer</button>
+                    <div class="timer-controls">
+                        <button class="button button-secondary" id="pause-timer" type="button">Pause Timer</button>
+                        <button class="button button-secondary" id="reset-timer" type="button">Reset Timer</button>
+                    </div>
+                </div>
+                <nav class="question-navigation" aria-label="Question navigation">
+                    <button class="button button-quiet" id="previous-question" type="button">← Previous</button>
+                    <button class="button button-secondary" id="back-to-grid" type="button">Question Grid</button>
+                    <button class="button button-quiet" id="next-question" type="button">Next →</button>
+                </nav>
+            </section>
+
+            <section class="screen complete-screen" id="complete-screen" hidden>
+                <div class="completion-mark" aria-hidden="true">✓</div>
+                <div class="eyebrow" id="complete-round-kicker">ROUND 1 COMPLETE</div>
+                <h1>Round completed!</h1>
+                <p class="intro-copy" id="complete-summary"></p>
+                <div class="completion-actions">
+                    <button class="button button-secondary" id="completed-grid" type="button">Review Question Grid</button>
+                    <button class="button button-primary" id="next-round" type="button">Next Round →</button>
+                    <button class="button button-quiet" id="complete-home" type="button">All Rounds</button>
+                </div>
+            </section>
+
+            <section class="screen question-bank-screen" id="question-bank-screen" hidden>
+                <div class="screen-heading">
+                    <div>
+                        <div class="eyebrow">QUIZ REFERENCE</div>
+                        <h1>All Questions &amp; Answers</h1>
+                        <p class="intro-copy">Every question currently added to the quiz, organized by round.</p>
+                    </div>
+                    <button class="button button-quiet" id="close-question-bank" type="button">← Back to Quiz</button>
+                </div>
+                <div class="question-bank" id="question-bank"></div>
+            </section>
+        </main>
+        <footer class="app-footer">A focused, projector-ready quiz experience <span>•</span> Works offline after setup</footer>
+        <div class="notice" id="app-notice" role="status" aria-live="polite" hidden></div>
+    </div>
+
+    <script src="js/questions.js"></script>
+    <script src="js/script.js"></script>
+</body>
+</html>

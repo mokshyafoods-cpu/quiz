@@ -1,0 +1,659 @@
+const STORAGE_KEY = "classroom-it-quiz-progress-v2";
+const screenElements = {
+    home: document.getElementById("start-screen"),
+    grid: document.getElementById("grid-screen"),
+    question: document.getElementById("question-screen"),
+    complete: document.getElementById("complete-screen"),
+    questionBank: document.getElementById("question-bank-screen")
+};
+const noticeElement = document.getElementById("app-notice");
+const questionGrid = document.getElementById("question-grid");
+const roundPicker = document.getElementById("round-picker");
+const timerValue = document.getElementById("timer-value");
+const timerLabel = document.getElementById("timer-label");
+const timerState = document.getElementById("timer-state");
+const timerCard = document.getElementById("timer-card");
+let timerInterval = null;
+let lastPaintedSecond = null;
+let noticeTimeout = null;
+
+function showNotice(message, persistent) {
+    noticeElement.textContent = message;
+    noticeElement.hidden = false;
+    window.clearTimeout(noticeTimeout);
+    if (!persistent) {
+        noticeTimeout = window.setTimeout(() => {
+            noticeElement.hidden = true;
+        }, 6000);
+    }
+}
+
+function getValidRounds(data) {
+    const errors = [];
+    if (!data || !Array.isArray(data.rounds)) {
+        showNotice("Quiz data is missing or invalid. Check js/questions.js.", true);
+        return [];
+    }
+
+    const seenRoundIds = new Set();
+    const validRounds = [];
+    data.rounds.forEach((round) => {
+        if (!round || !Number.isInteger(round.id) || seenRoundIds.has(round.id)
+            || typeof round.title !== "string" || !Number.isFinite(round.timeLimit)
+            || round.timeLimit <= 0 || !Array.isArray(round.questions)) {
+            errors.push("A round has invalid settings and was skipped.");
+            return;
+        }
+        seenRoundIds.add(round.id);
+        const seenQuestionIds = new Set();
+        const validQuestions = [];
+        round.questions.forEach((question) => {
+            if (!question || !Number.isInteger(question.id) || question.id < 1
+                || seenQuestionIds.has(question.id) || typeof question.question !== "string"
+                || !question.question.trim() || typeof question.answer !== "string"
+                || !question.answer.trim()) {
+                errors.push(`${round.title} contains an invalid question; it was skipped.`);
+                return;
+            }
+            seenQuestionIds.add(question.id);
+            validQuestions.push({
+                id: question.id,
+                category: typeof question.category === "string" ? question.category.trim() : "",
+                question: question.question.trim(),
+                answer: question.answer.trim()
+            });
+        });
+        validRounds.push({
+            id: round.id,
+            title: round.title,
+            timeLimit: round.timeLimit,
+            rapidFire: round.rapidFire === true,
+            questions: validQuestions
+        });
+    });
+
+    if (errors.length) {
+        showNotice(errors.join(" "), true);
+    }
+    return validRounds;
+}
+
+const rounds = getValidRounds(window.quizData);
+
+function createInitialState() {
+    return {
+        roundId: rounds.length ? rounds[0].id : null,
+        completed: {},
+        currentQuestionId: {},
+        screen: "home",
+        answerVisible: false,
+        reviewReturnScreen: null,
+        reviewResumeTimer: false,
+        timer: { remaining: 0, deadline: null, running: false }
+    };
+}
+
+function loadState() {
+    try {
+        const saved = window.localStorage.getItem(STORAGE_KEY);
+        if (!saved) return createInitialState();
+        const parsed = JSON.parse(saved);
+        const fresh = createInitialState();
+        if (!parsed || typeof parsed !== "object") return fresh;
+
+        fresh.roundId = rounds.some((round) => round.id === parsed.roundId)
+            ? parsed.roundId : fresh.roundId;
+        fresh.screen = ["home", "grid", "question", "complete", "questionBank"].includes(parsed.screen)
+            ? parsed.screen : "home";
+        fresh.answerVisible = parsed.answerVisible === true;
+        fresh.reviewReturnScreen = ["home", "grid", "question", "complete"].includes(parsed.reviewReturnScreen)
+            ? parsed.reviewReturnScreen : null;
+        fresh.reviewResumeTimer = parsed.reviewResumeTimer === true;
+
+        rounds.forEach((round) => {
+            const questions = round.questions;
+            const savedCompleted = parsed.completed && parsed.completed[round.id];
+            fresh.completed[round.id] = Array.isArray(savedCompleted)
+                ? savedCompleted.filter((id) => questions.some((question) => question.id === id))
+                : [];
+            const savedCurrent = parsed.currentQuestionId && parsed.currentQuestionId[round.id];
+            fresh.currentQuestionId[round.id] = questions.some((question) => question.id === savedCurrent)
+                ? savedCurrent : null;
+        });
+
+        const savedTimer = parsed.timer || {};
+        fresh.timer.remaining = Number.isFinite(savedTimer.remaining)
+            ? Math.max(0, Math.min(savedTimer.remaining, getCurrentRound(fresh).timeLimit))
+            : 0;
+        fresh.timer.running = savedTimer.running === true;
+        fresh.timer.deadline = Number.isFinite(savedTimer.deadline) ? savedTimer.deadline : null;
+        if (fresh.timer.running && fresh.timer.deadline !== null) {
+            fresh.timer.remaining = Math.max(0, Math.ceil((fresh.timer.deadline - Date.now()) / 1000));
+            if (fresh.timer.remaining === 0) fresh.timer.running = false;
+        } else {
+            fresh.timer.running = false;
+            fresh.timer.deadline = null;
+        }
+        if (!rounds.length || fresh.screen === "question" && !getCurrentQuestion(fresh)) {
+            fresh.screen = "home";
+        }
+        return fresh;
+    } catch (error) {
+        showNotice("Saved progress could not be read. Starting with a fresh quiz.", true);
+        console.error("Could not load saved quiz progress:", error);
+        return createInitialState();
+    }
+}
+
+let state = loadState();
+let storageWarningShown = false;
+
+function saveState() {
+    try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (error) {
+        if (!storageWarningShown) {
+            showNotice("Progress cannot be saved in this browser session.", true);
+            console.error("Could not save quiz progress:", error);
+            storageWarningShown = true;
+        }
+    }
+}
+
+function getCurrentRound(sourceState) {
+    const selectedState = sourceState || state;
+    return rounds.find((round) => round.id === selectedState.roundId) || rounds[0] || {
+        id: null, title: "Round", timeLimit: 1, questions: []
+    };
+}
+
+function getCurrentQuestion(sourceState) {
+    const selectedState = sourceState || state;
+    const round = getCurrentRound(selectedState);
+    const questionId = selectedState.currentQuestionId[round.id];
+    return round.questions.find((question) => question.id === questionId) || null;
+}
+
+function getCompletedIds(round) {
+    return state.completed[round.id] || [];
+}
+
+function isComplete(round) {
+    return round.questions.length > 0 && getCompletedIds(round).length === round.questions.length;
+}
+
+function showScreen(name) {
+    Object.keys(screenElements).forEach((screenName) => {
+        screenElements[screenName].hidden = screenName !== name;
+    });
+}
+
+function renderRoundPicker() {
+    roundPicker.replaceChildren();
+    rounds.forEach((round) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = "round-card";
+        const title = document.createElement("strong");
+        title.textContent = round.title;
+        const details = document.createElement("span");
+        details.textContent = round.questions.length
+            ? `${round.questions.length} questions · ${round.timeLimit} sec each`
+            : `Add questions · ${round.timeLimit} sec each`;
+        const progress = document.createElement("span");
+        progress.className = "round-progress";
+        progress.textContent = `${getCompletedIds(round).length} / ${round.questions.length} complete`;
+        card.append(title, details, progress);
+        card.addEventListener("click", () => beginRound(round.id));
+        roundPicker.append(card);
+    });
+}
+
+function renderGrid() {
+    const round = getCurrentRound();
+    document.getElementById("grid-round-kicker").textContent = round.title.toUpperCase();
+    document.getElementById("grid-description").textContent = round.questions.length
+        ? `Choose any available question. ${getCompletedIds(round).length} of ${round.questions.length} completed.`
+        : "This round is ready for your questions.";
+    document.getElementById("empty-round-message").hidden = round.questions.length > 0;
+    questionGrid.replaceChildren();
+    round.questions.forEach((question, index) => {
+        const button = document.createElement("button");
+        const completed = getCompletedIds(round).includes(question.id);
+        const current = state.currentQuestionId[round.id] === question.id;
+        button.type = "button";
+        button.className = "question-number";
+        button.textContent = String(index + 1);
+        button.setAttribute("aria-label", `Question ${index + 1}${completed ? ", completed" : current ? ", current" : ", available"}`);
+        if (completed) {
+            button.classList.add("is-complete");
+            button.disabled = true;
+        } else if (current) {
+            button.classList.add("is-current");
+        }
+        button.addEventListener("click", () => openQuestion(question.id));
+        questionGrid.append(button);
+    });
+}
+
+function renderQuestionBank() {
+    const container = document.getElementById("question-bank");
+    container.replaceChildren();
+    rounds.forEach((round) => {
+        const section = document.createElement("section");
+        section.className = "question-bank-round";
+        const heading = document.createElement("h2");
+        heading.textContent = round.title;
+        const list = document.createElement("ol");
+        list.className = "question-bank-list";
+        round.questions.forEach((question, index) => {
+            const item = document.createElement("li");
+            item.className = "question-bank-item";
+            const meta = document.createElement("div");
+            meta.className = "question-bank-meta";
+            meta.textContent = `QUESTION ${index + 1}${question.category ? ` · ${question.category}` : ""}`;
+            const prompt = document.createElement("p");
+            prompt.className = "question-bank-prompt";
+            prompt.textContent = question.question;
+            const answer = document.createElement("p");
+            answer.className = "question-bank-answer";
+            const answerLabel = document.createElement("strong");
+            answerLabel.textContent = "Answer: ";
+            answer.append(answerLabel, document.createTextNode(question.answer));
+            item.append(meta, prompt, answer);
+            list.append(item);
+        });
+        if (!round.questions.length) {
+            const empty = document.createElement("li");
+            empty.className = "question-bank-empty";
+            empty.textContent = "No questions have been added to this round yet.";
+            list.append(empty);
+        }
+        section.append(heading, list);
+        container.append(section);
+    });
+}
+
+function openQuestionBank() {
+    state.reviewReturnScreen = state.screen === "questionBank" ? "home" : state.screen;
+    state.reviewResumeTimer = state.screen === "question" && state.timer.running;
+    stopTimer(true);
+    state.screen = "questionBank";
+    renderQuestionBank();
+    showScreen("questionBank");
+    saveState();
+}
+
+function closeQuestionBank() {
+    const returnScreen = state.reviewReturnScreen || "home";
+    const resumeTimer = state.reviewResumeTimer;
+    state.reviewReturnScreen = null;
+    state.reviewResumeTimer = false;
+    state.screen = returnScreen;
+
+    if (returnScreen === "question" && getCurrentQuestion()) {
+        showScreen("question");
+        renderQuestion();
+        if (resumeTimer && state.timer.remaining > 0) resumeTimerCountdown();
+        else if (state.timer.remaining === 0) handleTimerExpired();
+    } else if (returnScreen === "grid") {
+        renderGrid();
+        showScreen("grid");
+    } else if (returnScreen === "complete") {
+        showRoundComplete();
+        return;
+    } else {
+        renderRoundPicker();
+        showScreen("home");
+    }
+    saveState();
+}
+
+function paintTimer() {
+    const round = getCurrentRound();
+    let remaining = Math.max(0, state.timer.remaining);
+    if (state.timer.running && state.timer.deadline !== null) {
+        remaining = Math.max(0, Math.ceil((state.timer.deadline - Date.now()) / 1000));
+        state.timer.remaining = remaining;
+    }
+    timerValue.textContent = String(remaining);
+    const expired = remaining === 0;
+    if (expired) {
+        state.timer.running = false;
+        state.timer.deadline = null;
+    }
+    timerLabel.textContent = expired ? "TIME UP" : "TIME LEFT";
+    timerState.textContent = state.timer.running ? "RUNNING" : expired ? "TIME UP" : "PAUSED";
+    timerCard.classList.toggle("is-expired", expired);
+    timerCard.classList.toggle("is-paused", !state.timer.running && !expired);
+    document.getElementById("pause-timer").textContent = state.timer.running ? "Pause Timer" : "Resume Timer";
+    document.getElementById("pause-timer").disabled = expired;
+    document.getElementById("question-round").textContent = round.title.toUpperCase();
+}
+
+function renderQuestion() {
+    const round = getCurrentRound();
+    const question = getCurrentQuestion();
+    if (!question) {
+        showNotice("That question is no longer available in the quiz data.", true);
+        showGrid();
+        return;
+    }
+    document.getElementById("question-position").textContent =
+        `QUESTION ${round.questions.findIndex((item) => item.id === question.id) + 1} OF ${round.questions.length}`;
+    const categoryElement = document.getElementById("question-category");
+    categoryElement.textContent = question.category;
+    categoryElement.hidden = !question.category;
+    document.getElementById("question-text").textContent = question.question;
+    document.getElementById("answer-text").textContent = question.answer;
+    document.getElementById("answer-panel").hidden = !state.answerVisible;
+    document.getElementById("toggle-answer").textContent = state.answerVisible ? "Hide Answer" : "Show Answer";
+    const index = round.questions.findIndex((item) => item.id === question.id);
+    const incomplete = round.questions.filter((item) => !getCompletedIds(round).includes(item.id));
+    document.getElementById("previous-question").disabled =
+        !incomplete.some((item) => round.questions.indexOf(item) < index);
+    document.getElementById("next-question").disabled =
+        !incomplete.some((item) => round.questions.indexOf(item) > index)
+        && !isComplete(round);
+    paintTimer();
+}
+
+function beginRound(roundId) {
+    const round = rounds.find((item) => item.id === roundId);
+    if (!round) {
+        showNotice("That round is not available.", true);
+        return;
+    }
+    stopTimer(true);
+    state.roundId = round.id;
+    state.screen = "grid";
+    state.answerVisible = false;
+    renderGrid();
+    showScreen("grid");
+    renderRoundPicker();
+    saveState();
+}
+
+function showGrid() {
+    stopTimer(true);
+    state.screen = "grid";
+    state.answerVisible = false;
+    renderGrid();
+    renderRoundPicker();
+    showScreen("grid");
+    saveState();
+}
+
+function startTimer(seconds) {
+    window.clearInterval(timerInterval);
+    state.timer = {
+        remaining: seconds,
+        deadline: Date.now() + seconds * 1000,
+        running: true
+    };
+    lastPaintedSecond = null;
+    paintTimer();
+    saveState();
+    timerInterval = window.setInterval(() => {
+        paintTimer();
+        if (state.timer.remaining !== lastPaintedSecond) {
+            lastPaintedSecond = state.timer.remaining;
+            saveState();
+        }
+        if (!state.timer.running) {
+            window.clearInterval(timerInterval);
+            timerInterval = null;
+            saveState();
+            if (state.timer.remaining === 0) handleTimerExpired();
+        }
+    }, 200);
+}
+
+function stopTimer(preserveRemaining) {
+    window.clearInterval(timerInterval);
+    timerInterval = null;
+    if (state.timer.running && preserveRemaining && state.timer.deadline !== null) {
+        state.timer.remaining = Math.max(0, Math.ceil((state.timer.deadline - Date.now()) / 1000));
+    }
+    state.timer.running = false;
+    state.timer.deadline = null;
+}
+
+function openQuestion(questionId) {
+    const round = getCurrentRound();
+    const question = round.questions.find((item) => item.id === questionId);
+    if (!question || getCompletedIds(round).includes(questionId)) return;
+    stopTimer(false);
+    state.currentQuestionId[round.id] = question.id;
+    state.answerVisible = false;
+    state.screen = "question";
+    showScreen("question");
+    renderQuestion();
+    startTimer(round.timeLimit);
+}
+
+function markCurrentComplete() {
+    const round = getCurrentRound();
+    const question = getCurrentQuestion();
+    if (!question) return;
+    const completed = getCompletedIds(round);
+    if (!completed.includes(question.id)) {
+        completed.push(question.id);
+        state.completed[round.id] = completed;
+    }
+    saveState();
+}
+
+function handleTimerExpired() {
+    const round = getCurrentRound();
+    if (!round.rapidFire || state.screen !== "question") return;
+
+    const current = getCurrentQuestion();
+    if (!current) return;
+    markCurrentComplete();
+    state.answerVisible = false;
+
+    if (isComplete(round)) {
+        showRoundComplete();
+        return;
+    }
+
+    const currentIndex = round.questions.indexOf(current);
+    const next = round.questions.slice(currentIndex + 1)
+        .concat(round.questions.slice(0, currentIndex))
+        .find((question) => !getCompletedIds(round).includes(question.id));
+    if (next) {
+        openQuestion(next.id);
+    } else {
+        showRoundComplete();
+    }
+}
+
+function showRoundComplete() {
+    const round = getCurrentRound();
+    stopTimer(true);
+    state.screen = "complete";
+    document.getElementById("complete-round-kicker").textContent = `${round.title.toUpperCase()} COMPLETE`;
+    document.getElementById("complete-summary").textContent =
+        `You completed ${getCompletedIds(round).length} of ${round.questions.length} questions.`;
+    const nextRound = rounds.find((item) => item.id > round.id);
+    const nextButton = document.getElementById("next-round");
+    nextButton.hidden = !nextRound;
+    nextButton.textContent = nextRound ? `Next Round →` : "All Rounds Complete";
+    nextButton.disabled = !nextRound;
+    showScreen("complete");
+    renderRoundPicker();
+    saveState();
+}
+
+function moveQuestion(direction) {
+    const round = getCurrentRound();
+    const current = getCurrentQuestion();
+    if (!current) return;
+    markCurrentComplete();
+    stopTimer(true);
+    state.answerVisible = false;
+    if (isComplete(round)) {
+        showRoundComplete();
+        return;
+    }
+    const currentIndex = round.questions.indexOf(current);
+    const next = round.questions.find((question, index) =>
+        !getCompletedIds(round).includes(question.id)
+        && (direction > 0 ? index > currentIndex : index < currentIndex));
+    if (next) {
+        openQuestion(next.id);
+    } else {
+        showGrid();
+    }
+}
+
+function toggleAnswer() {
+    const question = getCurrentQuestion();
+    if (!question) return;
+    state.answerVisible = !state.answerVisible;
+    if (state.answerVisible) markCurrentComplete();
+    renderQuestion();
+    renderGrid();
+    renderRoundPicker();
+    saveState();
+}
+
+function restartQuiz() {
+    if (!window.confirm("Restart the entire quiz and clear all saved progress?")) return;
+    stopTimer(false);
+    state = createInitialState();
+    saveState();
+    renderRoundPicker();
+    showScreen("home");
+}
+
+document.getElementById("start-quiz").addEventListener("click", () => {
+    if (rounds.length) beginRound(rounds[0].id);
+});
+document.getElementById("restart-quiz").addEventListener("click", restartQuiz);
+document.getElementById("open-question-bank").addEventListener("click", openQuestionBank);
+document.getElementById("close-question-bank").addEventListener("click", closeQuestionBank);
+document.getElementById("grid-home").addEventListener("click", () => {
+    stopTimer(true);
+    state.screen = "home";
+    renderRoundPicker();
+    showScreen("home");
+    saveState();
+});
+document.getElementById("back-to-grid").addEventListener("click", showGrid);
+document.getElementById("toggle-answer").addEventListener("click", toggleAnswer);
+document.getElementById("previous-question").addEventListener("click", () => moveQuestion(-1));
+document.getElementById("next-question").addEventListener("click", () => moveQuestion(1));
+document.getElementById("pause-timer").addEventListener("click", () => {
+    if (state.timer.running) {
+        stopTimer(true);
+        paintTimer();
+        saveState();
+    } else if (state.timer.remaining > 0) {
+        resumeTimerCountdown();
+    }
+});
+document.getElementById("reset-timer").addEventListener("click", () => {
+    startTimer(getCurrentRound().timeLimit);
+    renderQuestion();
+});
+document.getElementById("next-round").addEventListener("click", () => {
+    const round = getCurrentRound();
+    const nextRound = rounds.find((item) => item.id > round.id);
+    if (nextRound) beginRound(nextRound.id);
+});
+document.getElementById("completed-grid").addEventListener("click", showGrid);
+document.getElementById("complete-home").addEventListener("click", () => {
+    state.screen = "home";
+    renderRoundPicker();
+    showScreen("home");
+    saveState();
+});
+
+function startTimerIntervalForResume() {
+    window.clearInterval(timerInterval);
+    lastPaintedSecond = null;
+    timerInterval = window.setInterval(() => {
+        paintTimer();
+        if (state.timer.remaining !== lastPaintedSecond) {
+            lastPaintedSecond = state.timer.remaining;
+            saveState();
+        }
+        if (!state.timer.running) {
+            window.clearInterval(timerInterval);
+            timerInterval = null;
+            saveState();
+            if (state.timer.remaining === 0) handleTimerExpired();
+        }
+    }, 200);
+}
+
+function resumeTimerCountdown() {
+    if (state.timer.remaining <= 0) return;
+    state.timer.running = true;
+    state.timer.deadline = Date.now() + state.timer.remaining * 1000;
+    paintTimer();
+    saveState();
+    startTimerIntervalForResume();
+}
+
+function updateConnectionStatus() {
+    const status = document.getElementById("connection-status");
+    if (!navigator.onLine) {
+        status.textContent = "OFFLINE · Local quiz";
+        status.classList.add("is-offline");
+    } else {
+        status.textContent = "LOCAL · No online services";
+        status.classList.remove("is-offline");
+    }
+}
+
+function registerOfflineSupport() {
+    updateConnectionStatus();
+    window.addEventListener("online", updateConnectionStatus);
+    window.addEventListener("offline", updateConnectionStatus);
+    if (!("serviceWorker" in navigator)) {
+        showNotice("This browser does not support offline caching. The local quiz still works.", false);
+        return;
+    }
+    if (location.protocol === "file:") {
+        showNotice("For installable offline caching, open this folder through a local web server (see OFFLINE-SETUP.md).", false);
+        return;
+    }
+    navigator.serviceWorker.register("./sw.js")
+        .then(() => {
+            document.getElementById("connection-status").textContent =
+                navigator.onLine ? "OFFLINE READY · Local cache" : "OFFLINE · Local cache";
+        })
+        .catch((error) => {
+            showNotice("Offline cache setup failed. The local quiz remains available.", true);
+            console.error("Could not register the service worker:", error);
+        });
+}
+
+function restoreApp() {
+    renderRoundPicker();
+    if (state.screen === "question" && getCurrentQuestion()) {
+        showScreen("question");
+        renderQuestion();
+        if (state.timer.running) startTimerIntervalForResume();
+        else if (state.timer.remaining === 0) {
+            paintTimer();
+            handleTimerExpired();
+        }
+    } else if (state.screen === "grid") {
+        renderGrid();
+        showScreen("grid");
+    } else if (state.screen === "questionBank") {
+        renderQuestionBank();
+        showScreen("questionBank");
+    } else if (state.screen === "complete" && isComplete(getCurrentRound())) {
+        showRoundComplete();
+    } else {
+        showScreen("home");
+    }
+    registerOfflineSupport();
+}
+
+restoreApp();
