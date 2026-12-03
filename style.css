@@ -72,13 +72,17 @@ a:focus-visible {
 }
 
 .school-logo {
+    display: block;
     width: 56px;
     height: 56px;
+    max-width: 56px;
+    max-height: 56px;
     flex: 0 0 auto;
     border: 1px solid rgba(255, 255, 255, 0.75);
     border-radius: 50%;
     background: #fff;
     object-fit: cover;
+    position: static;
 }
 
 .brand strong,

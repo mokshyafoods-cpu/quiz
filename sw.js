@@ -1,4 +1,4 @@
-const CACHE_NAME = "classroom-it-quiz-v17";
+const CACHE_NAME = "classroom-it-quiz-v18";
 const APP_FILES = [
     "./",
     "./index.html",
