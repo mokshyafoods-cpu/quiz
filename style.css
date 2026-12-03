@@ -701,6 +701,13 @@ h1 {
     font-weight: 700;
 }
 
+.app-footer .creator-credit {
+    color: #ff6b73;
+    font-size: clamp(14px, 1.6vw, 17px);
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
 .notice {
     position: fixed;
     right: 20px;
