@@ -24,3 +24,7 @@ Edit `js/questions.js` to update round titles, timer durations, and question
 objects. Round 5 uses the same host-controlled question flow as the other rounds,
 with a 5-second timer. Add or remove questions there; the selection grid adapts
 to the number of valid question objects.
+
+Use **Download Questions (.doc)** in the header to create an offline,
+print-ready Word-compatible document containing all configured rounds,
+categories, questions, and answers.

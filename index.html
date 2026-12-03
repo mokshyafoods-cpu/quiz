@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#101827">
-    <meta name="description" content="An offline-ready classroom IT quiz presentation system.">
-    <title>IT Quiz | Classroom Edition</title>
+    <meta name="description" content="Our Peaceland Academy classroom IT quiz for students in Grades 6–10.">
+    <title>Our Peaceland Academy | IT Quiz</title>
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="style.css">
 </head>
@@ -13,8 +13,8 @@
     <div class="app-shell">
         <header class="app-header">
             <a class="brand" href="#" aria-label="IT Quiz home">
-                <span class="brand-mark" aria-hidden="true">IT</span>
-                <span><strong>IT QUIZ</strong><small>CLASSROOM EDITION</small></span>
+                <img class="school-logo" src="assets/opa-logo.png" alt="Our Peaceland Academy logo">
+                <span><strong>OUR PEACELAND ACADEMY</strong><small>BUTWAL, NEPAL · IT QUIZ</small></span>
             </a>
             <div class="header-actions">
                 <span class="connection-status" id="connection-status" role="status">Checking offline support…</span>
@@ -25,9 +25,15 @@
 
         <main>
             <section class="screen start-screen" id="start-screen">
-                <div class="eyebrow">THE CLASSROOM CHALLENGE</div>
+                <div class="eyebrow">OUR PEACELAND ACADEMY · BUTWAL</div>
                 <h1>Ready to test<br><span>your IT knowledge?</span></h1>
-                <p class="intro-copy">Choose a round to get started. Your progress is saved on this device.</p>
+                <p class="intro-copy">“Where Quality Education For Life Begins” — a classroom IT challenge for students in Grades 6–10. Choose a round to get started; your progress is saved on this device.</p>
+                <div class="school-highlights" aria-label="School highlights">
+                    <span><strong>ESTABLISHED</strong> 2059 B.S.</span>
+                    <span><strong>LEARNING</strong> Quality education</span>
+                    <span><strong>GROWTH</strong> Holistic development</span>
+                    <span><strong>COMMUNITY</strong> Safe, supportive learning</span>
+                </div>
                 <div class="round-picker" id="round-picker" aria-label="Select a round"></div>
                 <div class="start-actions">
                     <button class="button button-primary button-large" id="start-quiz" type="button">Start Quiz <span aria-hidden="true">→</span></button>
@@ -87,7 +93,6 @@
                 <nav class="question-navigation" aria-label="Question navigation">
                     <button class="button button-quiet" id="previous-question" type="button">← Previous</button>
                     <button class="button button-secondary" id="back-to-grid" type="button">Question Grid</button>
-                    <button class="button button-quiet" id="next-question" type="button">Next →</button>
                 </nav>
             </section>
 
@@ -112,10 +117,17 @@
                     </div>
                     <button class="button button-quiet" id="close-question-bank" type="button">← Back to Quiz</button>
                 </div>
+                <div class="question-bank-actions">
+                    <button class="button button-primary" id="download-questions" type="button">Download Questions (.doc)</button>
+                </div>
                 <div class="question-bank" id="question-bank"></div>
             </section>
+
         </main>
-        <footer class="app-footer">A focused, projector-ready quiz experience <span>•</span> Works offline after setup</footer>
+        <footer class="app-footer">
+            <span class="footer-school-name">Our Peaceland Academy · Butwal, Nepal</span>
+            <span>•</span> A focused, projector-ready quiz <span>•</span> Works offline after setup
+        </footer>
         <div class="notice" id="app-notice" role="status" aria-live="polite" hidden></div>
     </div>
 

@@ -1,7 +1,7 @@
 {
-    "name": "IT Quiz Classroom Edition",
-    "short_name": "IT Quiz",
-    "description": "An offline-ready classroom IT quiz presentation system.",
+    "name": "Our Peaceland Academy IT Quiz",
+    "short_name": "OPA IT Quiz",
+    "description": "An offline-ready classroom IT quiz for Our Peaceland Academy students in Grades 6–10.",
     "start_url": "./",
     "scope": "./",
     "display": "standalone",

@@ -1,9 +1,10 @@
-const CACHE_NAME = "classroom-it-quiz-v13";
+const CACHE_NAME = "classroom-it-quiz-v17";
 const APP_FILES = [
     "./",
     "./index.html",
     "./style.css",
     "./manifest.json",
+    "./assets/opa-logo.png",
     "./js/questions.js",
     "./js/script.js"
 ];

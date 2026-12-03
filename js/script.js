@@ -369,13 +369,6 @@ function renderQuestion() {
     const incomplete = round.questions.filter((item) => !getCompletedIds(round).includes(item.id));
     document.getElementById("previous-question").disabled =
         !incomplete.some((item) => round.questions.indexOf(item) < index);
-    document.getElementById("next-question").disabled = round.studentChoice
-        ? false
-        : !incomplete.some((item) => round.questions.indexOf(item) > index)
-            && !isComplete(round);
-    document.getElementById("next-question").textContent = round.studentChoice
-        ? "Next Student: Pick a Question →"
-        : "Next →";
     document.getElementById("previous-question").hidden = round.studentChoice;
     document.getElementById("back-to-grid").textContent = round.studentChoice
         ? "Choose a Question"
@@ -481,7 +474,7 @@ function markCurrentComplete() {
 
 function handleTimerExpired() {
     const round = getCurrentRound();
-    if (!round.rapidFire || state.screen !== "question") return;
+    if (state.screen !== "question") return;
 
     const current = getCurrentQuestion();
     if (!current) return;
@@ -492,21 +485,9 @@ function handleTimerExpired() {
         showRoundComplete();
         return;
     }
-
-    if (round.studentChoice) {
-        showGrid();
-        return;
-    }
-
-    const currentIndex = round.questions.indexOf(current);
-    const next = round.questions.slice(currentIndex + 1)
-        .concat(round.questions.slice(0, currentIndex))
-        .find((question) => !getCompletedIds(round).includes(question.id));
-    if (next) {
-        openQuestion(next.id);
-    } else {
-        showRoundComplete();
-    }
+    renderGrid();
+    renderRoundPicker();
+    saveState();
 }
 
 function showRoundComplete() {
@@ -582,6 +563,7 @@ document.getElementById("start-quiz").addEventListener("click", () => {
 document.getElementById("restart-quiz").addEventListener("click", restartQuiz);
 document.getElementById("open-question-bank").addEventListener("click", openQuestionBank);
 document.getElementById("close-question-bank").addEventListener("click", closeQuestionBank);
+document.getElementById("download-questions").addEventListener("click", downloadQuestionsDocument);
 document.getElementById("grid-home").addEventListener("click", () => {
     stopTimer(true);
     state.screen = "home";
@@ -592,7 +574,6 @@ document.getElementById("grid-home").addEventListener("click", () => {
 document.getElementById("back-to-grid").addEventListener("click", showGrid);
 document.getElementById("toggle-answer").addEventListener("click", toggleAnswer);
 document.getElementById("previous-question").addEventListener("click", () => moveQuestion(-1));
-document.getElementById("next-question").addEventListener("click", () => moveQuestion(1));
 document.getElementById("pause-timer").addEventListener("click", () => {
     if (state.timer.running) {
         stopTimer(true);
@@ -644,6 +625,75 @@ function resumeTimerCountdown() {
     paintTimer();
     saveState();
     startTimerIntervalForResume();
+}
+
+function escapeHtml(value) {
+    return value.replace(/[&<>"']/g, (character) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        "\"": "&quot;",
+        "'": "&#39;"
+    })[character]);
+}
+
+function downloadQuestionsDocument() {
+    const roundSections = rounds.map((round) => {
+        const questions = round.questions.length
+            ? round.questions.map((question, index) => `
+                <article class="question">
+                    <p class="number">Question ${index + 1}${question.category ? ` | ${escapeHtml(question.category)}` : ""}</p>
+                    <p class="prompt">${escapeHtml(question.question)}</p>
+                    <p class="answer"><strong>Answer:</strong> ${escapeHtml(question.answer)}</p>
+                </article>`).join("")
+            : "<p>No questions have been added to this round.</p>";
+        return `
+            <section class="round">
+                <h2>${escapeHtml(round.title)}</h2>
+                <p class="duration">${round.questions.length} questions | ${round.timeLimit} seconds per question</p>
+                ${questions}
+            </section>`;
+    }).join("");
+    const documentHtml = `<!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <title>Quiz Questions and Answers</title>
+            <style>
+                body { font-family: Arial, sans-serif; color: #172033; margin: 0.7in; }
+                h1 { text-align: center; margin-bottom: 0.1in; }
+                .subtitle { text-align: center; color: #555; margin-bottom: 0.35in; }
+                .round { page-break-before: always; break-before: page; }
+                .round:first-of-type { page-break-before: auto; break-before: auto; }
+                h2 { border-bottom: 2px solid #287d72; padding-bottom: 8px; color: #18584f; }
+                .duration, .number { color: #555; font-size: 10pt; }
+                .question { margin: 0 0 18px; page-break-inside: avoid; break-inside: avoid; }
+                .number { margin-bottom: 5px; font-weight: bold; }
+                .prompt { margin: 5px 0; font-size: 12pt; font-weight: bold; }
+                .answer { margin: 5px 0; font-size: 11pt; }
+            </style>
+        </head>
+        <body>
+            <h1>Quiz Questions and Answers</h1>
+            <p class="subtitle">Printable question and answer reference</p>
+            ${roundSections}
+        </body>
+        </html>`;
+
+    try {
+        const file = new Blob(["\ufeff", documentHtml], { type: "application/msword" });
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "quiz-questions-and-answers.doc";
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        showNotice("Could not create the questions document. Please try again.", true);
+        console.error("Could not download quiz questions document:", error);
+    }
 }
 
 function updateConnectionStatus() {

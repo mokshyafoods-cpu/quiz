@@ -66,23 +66,19 @@ a:focus-visible {
 .brand {
     display: inline-flex;
     align-items: center;
-    gap: 12px;
+    gap: 14px;
     color: #f4f7fb;
     text-decoration: none;
 }
 
-.brand-mark {
-    display: grid;
-    width: 43px;
-    height: 43px;
-    place-items: center;
-    border: 1px solid rgba(86, 214, 195, 0.55);
-    border-radius: 12px;
-    background: rgba(86, 214, 195, 0.1);
-    color: var(--accent);
-    font-size: 15px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
+.school-logo {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 auto;
+    border: 1px solid rgba(255, 255, 255, 0.75);
+    border-radius: 50%;
+    background: #fff;
+    object-fit: cover;
 }
 
 .brand strong,
@@ -91,8 +87,8 @@ a:focus-visible {
 }
 
 .brand strong {
-    font-size: 14px;
-    letter-spacing: 0.15em;
+    font-size: clamp(11px, 1.5vw, 14px);
+    letter-spacing: 0.08em;
 }
 
 .brand small {
@@ -171,6 +167,29 @@ h1 {
     color: var(--muted);
     font-size: clamp(16px, 1.7vw, 19px);
     line-height: 1.7;
+}
+
+.school-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin-top: 21px;
+}
+
+.school-highlights span {
+    padding: 9px 12px;
+    border: 1px solid rgba(164, 184, 209, 0.17);
+    border-radius: 7px;
+    background: rgba(24, 35, 55, 0.58);
+    color: #d7e1ed;
+    font-size: 11px;
+}
+
+.school-highlights strong {
+    margin-right: 4px;
+    color: var(--accent);
+    font-size: 9px;
+    letter-spacing: 0.08em;
 }
 
 .round-picker {
@@ -316,10 +335,16 @@ h1 {
     align-self: start;
 }
 
+.question-bank-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 25px;
+}
+
 .question-bank {
     display: grid;
     gap: 30px;
-    margin-top: 38px;
+    margin-top: 20px;
 }
 
 .question-bank-round {
@@ -667,6 +692,11 @@ h1 {
     color: var(--accent);
 }
 
+.app-footer .footer-school-name {
+    color: #b7c5d6;
+    font-weight: 700;
+}
+
 .notice {
     position: fixed;
     right: 20px;
@@ -714,6 +744,11 @@ h1 {
 
     .header-actions {
         gap: 9px;
+    }
+
+    .school-logo {
+        width: 43px;
+        height: 43px;
     }
 
     .connection-status {
@@ -824,6 +859,10 @@ h1 {
 
     .app-footer {
         font-size: 9px;
+    }
+
+    .school-highlights span {
+        font-size: 10px;
     }
 }
 
