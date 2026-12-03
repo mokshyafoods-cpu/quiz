@@ -68,6 +68,7 @@ function getValidRounds(data) {
             title: round.title,
             timeLimit: round.timeLimit,
             rapidFire: round.rapidFire === true,
+            studentChoice: round.studentChoice === true,
             questions: validQuestions
         });
     });
@@ -85,6 +86,8 @@ function createInitialState() {
         roundId: rounds.length ? rounds[0].id : null,
         completed: {},
         currentQuestionId: {},
+        studentTurn: Object.fromEntries(rounds.map((round) => [round.id, 1])),
+        currentStudentTurn: {},
         screen: "home",
         answerVisible: false,
         reviewReturnScreen: null,
@@ -119,6 +122,13 @@ function loadState() {
             const savedCurrent = parsed.currentQuestionId && parsed.currentQuestionId[round.id];
             fresh.currentQuestionId[round.id] = questions.some((question) => question.id === savedCurrent)
                 ? savedCurrent : null;
+            const savedStudentTurn = parsed.studentTurn && parsed.studentTurn[round.id];
+            fresh.studentTurn[round.id] = Number.isInteger(savedStudentTurn) && savedStudentTurn > 0
+                ? savedStudentTurn : 1;
+            const savedCurrentStudentTurn = parsed.currentStudentTurn && parsed.currentStudentTurn[round.id];
+            fresh.currentStudentTurn[round.id] =
+                Number.isInteger(savedCurrentStudentTurn) && savedCurrentStudentTurn > 0
+                    ? savedCurrentStudentTurn : null;
         });
 
         const savedTimer = parsed.timer || {};
@@ -198,7 +208,9 @@ function renderRoundPicker() {
         title.textContent = round.title;
         const details = document.createElement("span");
         details.textContent = round.questions.length
-            ? `${round.questions.length} questions · ${round.timeLimit} sec each`
+            ? round.studentChoice
+                ? `${round.questions.length} questions · student picks · ${round.timeLimit} sec each`
+                : `${round.questions.length} questions · ${round.timeLimit} sec each`
             : `Add questions · ${round.timeLimit} sec each`;
         const progress = document.createElement("span");
         progress.className = "round-progress";
@@ -213,7 +225,7 @@ function renderGrid() {
     const round = getCurrentRound();
     document.getElementById("grid-round-kicker").textContent = round.title.toUpperCase();
     document.getElementById("grid-description").textContent = round.questions.length
-        ? `Choose any available question. ${getCompletedIds(round).length} of ${round.questions.length} completed.`
+        ? `${round.studentChoice ? `Student ${state.studentTurn[round.id]}'s turn — choose a question.` : "Choose any available question."} ${getCompletedIds(round).length} of ${round.questions.length} completed.`
         : "This round is ready for your questions.";
     document.getElementById("empty-round-message").hidden = round.questions.length > 0;
     questionGrid.replaceChildren();
@@ -341,6 +353,11 @@ function renderQuestion() {
     }
     document.getElementById("question-position").textContent =
         `QUESTION ${round.questions.findIndex((item) => item.id === question.id) + 1} OF ${round.questions.length}`;
+    const studentElement = document.getElementById("question-student");
+    studentElement.hidden = !round.studentChoice;
+    studentElement.textContent = round.studentChoice
+        ? `STUDENT ${state.currentStudentTurn[round.id] || state.studentTurn[round.id]}'S TURN`
+        : "";
     const categoryElement = document.getElementById("question-category");
     categoryElement.textContent = question.category;
     categoryElement.hidden = !question.category;
@@ -352,9 +369,17 @@ function renderQuestion() {
     const incomplete = round.questions.filter((item) => !getCompletedIds(round).includes(item.id));
     document.getElementById("previous-question").disabled =
         !incomplete.some((item) => round.questions.indexOf(item) < index);
-    document.getElementById("next-question").disabled =
-        !incomplete.some((item) => round.questions.indexOf(item) > index)
-        && !isComplete(round);
+    document.getElementById("next-question").disabled = round.studentChoice
+        ? false
+        : !incomplete.some((item) => round.questions.indexOf(item) > index)
+            && !isComplete(round);
+    document.getElementById("next-question").textContent = round.studentChoice
+        ? "Next Student: Pick a Question →"
+        : "Next →";
+    document.getElementById("previous-question").hidden = round.studentChoice;
+    document.getElementById("back-to-grid").textContent = round.studentChoice
+        ? "Choose a Question"
+        : "Question Grid";
     paintTimer();
 }
 
@@ -376,6 +401,10 @@ function beginRound(roundId) {
 
 function showGrid() {
     stopTimer(true);
+    if (getCurrentRound().studentChoice && isComplete(getCurrentRound())) {
+        showRoundComplete();
+        return;
+    }
     state.screen = "grid";
     state.answerVisible = false;
     renderGrid();
@@ -425,6 +454,9 @@ function openQuestion(questionId) {
     if (!question || getCompletedIds(round).includes(questionId)) return;
     stopTimer(false);
     state.currentQuestionId[round.id] = question.id;
+    if (round.studentChoice) {
+        state.currentStudentTurn[round.id] = state.studentTurn[round.id];
+    }
     state.answerVisible = false;
     state.screen = "question";
     showScreen("question");
@@ -440,6 +472,9 @@ function markCurrentComplete() {
     if (!completed.includes(question.id)) {
         completed.push(question.id);
         state.completed[round.id] = completed;
+        if (round.studentChoice) {
+            state.studentTurn[round.id] += 1;
+        }
     }
     saveState();
 }
@@ -455,6 +490,11 @@ function handleTimerExpired() {
 
     if (isComplete(round)) {
         showRoundComplete();
+        return;
+    }
+
+    if (round.studentChoice) {
+        showGrid();
         return;
     }
 
@@ -493,6 +533,14 @@ function moveQuestion(direction) {
     markCurrentComplete();
     stopTimer(true);
     state.answerVisible = false;
+    if (round.studentChoice) {
+        if (isComplete(round)) {
+            showRoundComplete();
+        } else {
+            showGrid();
+        }
+        return;
+    }
     if (isComplete(round)) {
         showRoundComplete();
         return;

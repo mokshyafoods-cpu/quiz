@@ -107,7 +107,6 @@ window.quizData = {
             id: 5,
             title: "Round 5 – Grand Finale",
             timeLimit: 5,
-            rapidFire: true,
             questions: [
                 { id: 1, category: "AI/ML", question: "What is the name of the technology behind systems such as ChatGPT that generates human-like text?", answer: "Large Language Model (LLM)" },
                 { id: 2, category: "Networking", question: "What is the default port number of HTTPS?", answer: "443" },

@@ -21,7 +21,6 @@ and is specific to the browser profile and device.
 ## Edit rounds and questions
 
 Edit `js/questions.js` to update round titles, timer durations, and question
-objects. Round 5 is the 5-second rapid-fire finale: when its timer expires, the
-current question is marked complete and the next unanswered question opens
-automatically. Add or remove questions there; the selection grid adapts to the
-number of valid question objects.
+objects. Round 5 uses the same host-controlled question flow as the other rounds,
+with a 5-second timer. Add or remove questions there; the selection grid adapts
+to the number of valid question objects.
