@@ -68,6 +68,8 @@ function getValidRounds(data) {
             title: round.title,
             timeLimit: round.timeLimit,
             rapidFire: round.rapidFire === true,
+            questionCount: Number.isInteger(round.questionCount) && round.questionCount > 0
+                ? round.questionCount : validQuestions.length,
             studentChoice: round.studentChoice === true,
             questions: validQuestions
         });
@@ -79,6 +81,8 @@ function getValidRounds(data) {
     return validRounds;
 }
 
+const PASS_TURN_LABELS = ["Group A", "Group B", "Group C", "Group D"];
+const PASS_TURN_SECONDS = [20, 15, 10, 5];
 const rounds = getValidRounds(window.quizData);
 
 function createInitialState() {
@@ -88,11 +92,16 @@ function createInitialState() {
         currentQuestionId: {},
         studentTurn: Object.fromEntries(rounds.map((round) => [round.id, 1])),
         currentStudentTurn: {},
+        rapidFireSeats: [],
+        rapidFireSelectedSeat: null,
+        rapidFireStarted: false,
+        rapidFireFinished: false,
+        passIndex: 0,
         screen: "home",
         answerVisible: false,
         reviewReturnScreen: null,
         reviewResumeTimer: false,
-        timer: { remaining: 0, deadline: null, running: false }
+        timer: { remaining: 0, deadline: null, running: false, started: false }
     };
 }
 
@@ -112,6 +121,18 @@ function loadState() {
         fresh.reviewReturnScreen = ["home", "grid", "question", "complete"].includes(parsed.reviewReturnScreen)
             ? parsed.reviewReturnScreen : null;
         fresh.reviewResumeTimer = parsed.reviewResumeTimer === true;
+        fresh.rapidFireSeats = Array.isArray(parsed.rapidFireSeats)
+            ? [...new Set(parsed.rapidFireSeats.filter((seat) =>
+                Number.isInteger(seat) && seat >= 1 && seat <= 4))]
+            : [];
+        fresh.rapidFireSelectedSeat = Number.isInteger(parsed.rapidFireSelectedSeat)
+            && parsed.rapidFireSelectedSeat >= 1 && parsed.rapidFireSelectedSeat <= 4
+            ? parsed.rapidFireSelectedSeat : null;
+        fresh.rapidFireStarted = parsed.rapidFireStarted === true;
+        fresh.rapidFireFinished = parsed.rapidFireFinished === true;
+        fresh.passIndex = Number.isInteger(parsed.passIndex)
+            && parsed.passIndex >= 0 && parsed.passIndex < PASS_TURN_SECONDS.length
+            ? parsed.passIndex : 0;
 
         rounds.forEach((round) => {
             const questions = round.questions;
@@ -136,6 +157,7 @@ function loadState() {
             ? Math.max(0, Math.min(savedTimer.remaining, getCurrentRound(fresh).timeLimit))
             : 0;
         fresh.timer.running = savedTimer.running === true;
+        fresh.timer.started = savedTimer.started === true || fresh.timer.running;
         fresh.timer.deadline = Number.isFinite(savedTimer.deadline) ? savedTimer.deadline : null;
         if (fresh.timer.running && fresh.timer.deadline !== null) {
             fresh.timer.remaining = Math.max(0, Math.ceil((fresh.timer.deadline - Date.now()) / 1000));
@@ -144,7 +166,12 @@ function loadState() {
             fresh.timer.running = false;
             fresh.timer.deadline = null;
         }
-        if (!rounds.length || fresh.screen === "question" && !getCurrentQuestion(fresh)) {
+        const activeRound = getCurrentRound(fresh);
+        const invalidActiveQuestion = fresh.screen === "question"
+            && (activeRound.rapidFire
+                    ? !fresh.rapidFireStarted || fresh.rapidFireSeats.length !== 4
+                : !getCurrentQuestion(fresh));
+        if (!rounds.length || invalidActiveQuestion) {
             fresh.screen = "home";
         }
         return fresh;
@@ -199,6 +226,9 @@ function showScreen(name) {
 }
 
 function renderRoundPicker() {
+    const round = getCurrentRound();
+    document.getElementById("open-question-bank").hidden =
+        round.rapidFire && (state.screen === "grid" || state.screen === "question");
     roundPicker.replaceChildren();
     rounds.forEach((round) => {
         const card = document.createElement("button");
@@ -207,14 +237,18 @@ function renderRoundPicker() {
         const title = document.createElement("strong");
         title.textContent = round.title;
         const details = document.createElement("span");
-        details.textContent = round.questions.length
+        details.textContent = round.rapidFire
+            ? `${round.questionCount} hardcopy questions · 5 per team · ${round.timeLimit} sec total`
+            : round.questions.length
             ? round.studentChoice
                 ? `${round.questions.length} questions · student picks · ${round.timeLimit} sec each`
-                : `${round.questions.length} questions · ${round.timeLimit} sec each`
+                : `${round.questions.length} questions · 20 sec start, then 15/10/5 sec`
             : `Add questions · ${round.timeLimit} sec each`;
         const progress = document.createElement("span");
         progress.className = "round-progress";
-        progress.textContent = `${getCompletedIds(round).length} / ${round.questions.length} complete`;
+        progress.textContent = round.rapidFire
+            ? "Four team books · host checks answers"
+            : `${getCompletedIds(round).length} / ${round.questions.length} complete`;
         card.append(title, details, progress);
         card.addEventListener("click", () => beginRound(round.id));
         roundPicker.append(card);
@@ -223,12 +257,56 @@ function renderRoundPicker() {
 
 function renderGrid() {
     const round = getCurrentRound();
+    const rapidFire = round.rapidFire === true;
+    document.getElementById("open-question-bank").hidden = rapidFire;
     document.getElementById("grid-round-kicker").textContent = round.title.toUpperCase();
-    document.getElementById("grid-description").textContent = round.questions.length
+    document.getElementById("grid-description").textContent = rapidFire
+        ? `Assign one 5-question hardcopy book to each seat. Start the shared ${round.timeLimit}-second timer after all four books are assigned.`
+        : round.questions.length
         ? `${round.studentChoice ? `Student ${state.studentTurn[round.id]}'s turn — choose a question.` : "Choose any available question."} ${getCompletedIds(round).length} of ${round.questions.length} completed.`
         : "This round is ready for your questions.";
-    document.getElementById("empty-round-message").hidden = round.questions.length > 0;
+    document.getElementById("empty-round-message").hidden = rapidFire || round.questions.length > 0;
+    document.querySelector(".grid-legend").hidden = rapidFire;
+    const bookPanel = document.getElementById("rapid-fire-book");
+    const startRapidFireButton = document.getElementById("start-rapid-fire");
+    bookPanel.hidden = !rapidFire || state.rapidFireSeats.length === 0;
+    startRapidFireButton.hidden = !rapidFire || state.rapidFireSeats.length !== 4
+        || state.rapidFireStarted || state.rapidFireFinished;
     questionGrid.replaceChildren();
+    questionGrid.classList.toggle("is-rapid-fire", rapidFire);
+    if (rapidFire) {
+        const selectedSeat = state.rapidFireSelectedSeat;
+        const allBooksAssigned = state.rapidFireSeats.length === 4;
+        document.getElementById("rapid-fire-book-title").textContent = allBooksAssigned
+            ? "All four team books are assigned"
+            : selectedSeat
+                ? `Seat ${String.fromCharCode(64 + selectedSeat)} book assigned`
+                : "";
+        document.getElementById("rapid-fire-book-message").textContent = state.rapidFireFinished
+            ? "The 25-second round is complete. Collect all four hardcopy books for checking."
+            : allBooksAssigned
+                ? "Each team has its 5-question hardcopy book. Start the shared timer when everyone is ready."
+                : selectedSeat
+                    ? `Hand the 5-question hardcopy book to Seat ${String.fromCharCode(64 + selectedSeat)}, then assign the remaining seats.`
+                    : "";
+        for (let seat = 1; seat <= 4; seat += 1) {
+            const letter = String.fromCharCode(64 + seat);
+            const assigned = state.rapidFireSeats.includes(seat);
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "question-number";
+            button.textContent = `Seat ${letter}`;
+            button.setAttribute("aria-label", `Assign hardcopy book to Seat ${letter}`);
+            if (assigned) {
+                button.classList.add("is-complete");
+                button.disabled = true;
+            } else {
+                button.addEventListener("click", () => assignRapidFireSeat(seat));
+            }
+            questionGrid.append(button);
+        }
+        return;
+    }
     round.questions.forEach((question, index) => {
         const button = document.createElement("button");
         const completed = getCompletedIds(round).includes(question.id);
@@ -275,7 +353,13 @@ function renderQuestionBank() {
             item.append(meta, prompt, answer);
             list.append(item);
         });
-        if (!round.questions.length) {
+        if (round.rapidFire) {
+            const note = document.createElement("li");
+            note.className = "question-bank-empty";
+            note.textContent =
+                `${round.questionCount} hardcopy questions across four team books; 5 per team. Question text is kept off-screen.`;
+            list.append(note);
+        } else if (!round.questions.length) {
             const empty = document.createElement("li");
             empty.className = "question-bank-empty";
             empty.textContent = "No questions have been added to this round yet.";
@@ -303,7 +387,9 @@ function closeQuestionBank() {
     state.reviewResumeTimer = false;
     state.screen = returnScreen;
 
-    if (returnScreen === "question" && getCurrentQuestion()) {
+    const round = getCurrentRound();
+    if (returnScreen === "question"
+        && (round.rapidFire ? state.rapidFireStarted : getCurrentQuestion())) {
         showScreen("question");
         renderQuestion();
         if (resumeTimer && state.timer.remaining > 0) resumeTimerCountdown();
@@ -335,45 +421,95 @@ function paintTimer() {
         state.timer.deadline = null;
     }
     timerLabel.textContent = expired ? "TIME UP" : "TIME LEFT";
-    timerState.textContent = state.timer.running ? "RUNNING" : expired ? "TIME UP" : "PAUSED";
+    timerState.textContent = expired
+        ? "TIME UP"
+        : state.timer.running ? "RUNNING" : state.timer.started ? "PAUSED" : "READY";
     timerCard.classList.toggle("is-expired", expired);
     timerCard.classList.toggle("is-paused", !state.timer.running && !expired);
-    document.getElementById("pause-timer").textContent = state.timer.running ? "Pause Timer" : "Resume Timer";
+    document.getElementById("pause-timer").textContent = !state.timer.started
+        ? "Start Timer"
+        : state.timer.running ? "Pause Timer" : "Resume Timer";
     document.getElementById("pause-timer").disabled = expired;
     document.getElementById("question-round").textContent = round.title.toUpperCase();
 }
 
 function renderQuestion() {
     const round = getCurrentRound();
-    const question = getCurrentQuestion();
-    if (!question) {
+    const rapidFire = round.rapidFire === true;
+    const question = rapidFire ? null : getCurrentQuestion();
+    if (!question && !rapidFire) {
         showNotice("That question is no longer available in the quiz data.", true);
         showGrid();
         return;
     }
-    document.getElementById("question-position").textContent =
-        `QUESTION ${round.questions.findIndex((item) => item.id === question.id) + 1} OF ${round.questions.length}`;
+    document.getElementById("question-position").textContent = rapidFire
+        ? `${round.questionCount} QUESTIONS · 5 PER TEAM`
+        : `QUESTION ${round.questions.findIndex((item) => item.id === question.id) + 1} OF ${round.questions.length}`;
+    document.getElementById("question-prompt-label").textContent =
+        rapidFire ? "PAPER-BASED RAPID FIRE" : "THE QUESTION";
+    document.getElementById("open-question-bank").hidden = rapidFire;
     const studentElement = document.getElementById("question-student");
-    studentElement.hidden = !round.studentChoice;
+    studentElement.hidden = rapidFire || !round.studentChoice;
     studentElement.textContent = round.studentChoice
         ? `STUDENT ${state.currentStudentTurn[round.id] || state.studentTurn[round.id]}'S TURN`
         : "";
     const categoryElement = document.getElementById("question-category");
-    categoryElement.textContent = question.category;
-    categoryElement.hidden = !question.category;
-    document.getElementById("question-text").textContent = question.question;
-    document.getElementById("answer-text").textContent = question.answer;
-    document.getElementById("answer-panel").hidden = !state.answerVisible;
-    document.getElementById("toggle-answer").textContent = state.answerVisible ? "Hide Answer" : "Show Answer";
-    const index = round.questions.findIndex((item) => item.id === question.id);
+    categoryElement.textContent = question ? question.category : "";
+    categoryElement.hidden = rapidFire || !question.category;
+    document.getElementById("question-text").textContent = rapidFire
+        ? state.timer.remaining === 0
+            ? "Time is up! Collect all four team books for checking."
+            : `All four teams have 5 questions in their hardcopy books. Complete the round before the shared ${round.timeLimit}-second timer ends.`
+        : question.question;
+    document.getElementById("answer-text").textContent = question ? question.answer : "";
+    document.getElementById("answer-panel").hidden = rapidFire || !state.answerVisible;
+    const answerButton = document.getElementById("toggle-answer");
+    answerButton.hidden = rapidFire;
+    answerButton.textContent = state.answerVisible ? "Hide Answer" : "Show Answer";
+    const index = question ? round.questions.findIndex((item) => item.id === question.id) : -1;
     const incomplete = round.questions.filter((item) => !getCompletedIds(round).includes(item.id));
-    document.getElementById("previous-question").disabled =
-        !incomplete.some((item) => round.questions.indexOf(item) < index);
-    document.getElementById("previous-question").hidden = round.studentChoice;
-    document.getElementById("back-to-grid").textContent = round.studentChoice
+    const previousButton = document.getElementById("previous-question");
+    previousButton.disabled = rapidFire
+        || !incomplete.some((item) => round.questions.indexOf(item) < index);
+    previousButton.hidden = rapidFire || round.studentChoice;
+    renderPassSequence(round, question);
+    document.querySelector(".timer-controls").hidden = rapidFire;
+    document.getElementById("back-to-grid").textContent = rapidFire
+        ? "Back to Team Books"
+        : round.studentChoice
         ? "Choose a Question"
         : "Question Grid";
+    document.getElementById("back-to-grid").hidden =
+        rapidFire && state.timer.remaining > 0;
     paintTimer();
+}
+
+function renderPassSequence(round, question) {
+    const sequence = document.getElementById("pass-sequence");
+    const passButton = document.getElementById("pass-question");
+    sequence.hidden = round.rapidFire;
+    passButton.hidden = round.rapidFire;
+    if (round.rapidFire) return;
+
+    sequence.querySelectorAll(".pass-step").forEach((step, index) => {
+        step.classList.toggle("is-passed", index < state.passIndex);
+        step.classList.toggle("is-current", index === state.passIndex);
+        if (index === state.passIndex) {
+            step.setAttribute("aria-current", "step");
+        } else {
+            step.removeAttribute("aria-current");
+        }
+    });
+
+    const nextIndex = state.passIndex + 1;
+    const questionCompleted = question && getCompletedIds(round).includes(question.id);
+    passButton.hidden = state.passIndex >= PASS_TURN_LABELS.length - 1
+        || state.answerVisible || questionCompleted;
+    if (!passButton.hidden) {
+        passButton.textContent =
+            `Pass to ${PASS_TURN_LABELS[nextIndex]} (${PASS_TURN_SECONDS[nextIndex]} sec)`;
+        passButton.disabled = !state.timer.started || state.timer.remaining === 0;
+    }
 }
 
 function beginRound(roundId) {
@@ -384,6 +520,14 @@ function beginRound(roundId) {
     }
     stopTimer(true);
     state.roundId = round.id;
+    state.passIndex = 0;
+    if (round.rapidFire) {
+        state.rapidFireSeats = [];
+        state.rapidFireSelectedSeat = null;
+        state.rapidFireStarted = false;
+        state.rapidFireFinished = false;
+        state.timer = { remaining: round.timeLimit, deadline: null, running: false, started: false };
+    }
     state.screen = "grid";
     state.answerVisible = false;
     renderGrid();
@@ -411,7 +555,8 @@ function startTimer(seconds) {
     state.timer = {
         remaining: seconds,
         deadline: Date.now() + seconds * 1000,
-        running: true
+        running: true,
+        started: true
     };
     lastPaintedSecond = null;
     paintTimer();
@@ -451,10 +596,43 @@ function openQuestion(questionId) {
         state.currentStudentTurn[round.id] = state.studentTurn[round.id];
     }
     state.answerVisible = false;
+    state.passIndex = 0;
+    state.timer = {
+        remaining: PASS_TURN_SECONDS[0],
+        deadline: null,
+        running: false,
+        started: false
+    };
     state.screen = "question";
     showScreen("question");
     renderQuestion();
+    saveState();
+}
+
+function assignRapidFireSeat(seat) {
+    const round = getCurrentRound();
+    if (!round.rapidFire || state.screen !== "grid" || state.rapidFireStarted
+        || !Number.isInteger(seat) || seat < 1 || seat > 4
+        || state.rapidFireSeats.includes(seat)) {
+        return;
+    }
+    state.rapidFireSeats.push(seat);
+    state.rapidFireSelectedSeat = seat;
+    renderGrid();
+    saveState();
+}
+
+function startRapidFireRound() {
+    const round = getCurrentRound();
+    if (!round.rapidFire || state.rapidFireSeats.length !== 4
+        || state.rapidFireStarted || state.rapidFireFinished) {
+        return;
+    }
+    state.rapidFireStarted = true;
+    state.screen = "question";
+    showScreen("question");
     startTimer(round.timeLimit);
+    renderQuestion();
 }
 
 function markCurrentComplete() {
@@ -472,12 +650,68 @@ function markCurrentComplete() {
     saveState();
 }
 
+function advanceToNextPass() {
+    state.passIndex += 1;
+    state.answerVisible = false;
+    state.timer = {
+        remaining: PASS_TURN_SECONDS[state.passIndex],
+        deadline: null,
+        running: false,
+        started: false
+    };
+    renderQuestion();
+    saveState();
+}
+
+function passQuestion() {
+    const round = getCurrentRound();
+    const question = getCurrentQuestion();
+    if (state.screen !== "question" || round.rapidFire || !question
+        || state.passIndex >= PASS_TURN_LABELS.length - 1
+        || !state.timer.started || state.answerVisible
+        || getCompletedIds(round).includes(question.id)) {
+        return;
+    }
+
+    if (state.timer.running && state.timer.deadline !== null) {
+        state.timer.remaining = Math.max(0, Math.ceil((state.timer.deadline - Date.now()) / 1000));
+    }
+    if (state.timer.remaining === 0) {
+        handleTimerExpired();
+        return;
+    }
+    advanceToNextPass();
+}
+
 function handleTimerExpired() {
     const round = getCurrentRound();
     if (state.screen !== "question") return;
 
+    if (round.rapidFire) {
+        state.rapidFireFinished = true;
+        renderQuestion();
+        saveState();
+        return;
+    }
+
     const current = getCurrentQuestion();
     if (!current) return;
+    if (getCompletedIds(round).includes(current.id)) {
+        state.answerVisible = false;
+        if (isComplete(round)) {
+            showRoundComplete();
+        } else {
+            renderGrid();
+            renderRoundPicker();
+            showScreen("grid");
+            saveState();
+        }
+        return;
+    }
+    if (state.passIndex < PASS_TURN_LABELS.length - 1) {
+        advanceToNextPass();
+        return;
+    }
     markCurrentComplete();
     state.answerVisible = false;
 
@@ -487,6 +721,7 @@ function handleTimerExpired() {
     }
     renderGrid();
     renderRoundPicker();
+    showScreen("grid");
     saveState();
 }
 
@@ -564,6 +799,7 @@ document.getElementById("restart-quiz").addEventListener("click", restartQuiz);
 document.getElementById("open-question-bank").addEventListener("click", openQuestionBank);
 document.getElementById("close-question-bank").addEventListener("click", closeQuestionBank);
 document.getElementById("download-questions").addEventListener("click", downloadQuestionsDocument);
+document.getElementById("start-rapid-fire").addEventListener("click", startRapidFireRound);
 document.getElementById("grid-home").addEventListener("click", () => {
     stopTimer(true);
     state.screen = "home";
@@ -573,9 +809,13 @@ document.getElementById("grid-home").addEventListener("click", () => {
 });
 document.getElementById("back-to-grid").addEventListener("click", showGrid);
 document.getElementById("toggle-answer").addEventListener("click", toggleAnswer);
+document.getElementById("pass-question").addEventListener("click", passQuestion);
 document.getElementById("previous-question").addEventListener("click", () => moveQuestion(-1));
 document.getElementById("pause-timer").addEventListener("click", () => {
-    if (state.timer.running) {
+    if (!state.timer.started) {
+        startTimer(state.timer.remaining);
+        renderQuestion();
+    } else if (state.timer.running) {
         stopTimer(true);
         paintTimer();
         saveState();
@@ -584,8 +824,13 @@ document.getElementById("pause-timer").addEventListener("click", () => {
     }
 });
 document.getElementById("reset-timer").addEventListener("click", () => {
-    startTimer(getCurrentRound().timeLimit);
+    const round = getCurrentRound();
+    const seconds = round.rapidFire ? round.timeLimit : PASS_TURN_SECONDS[state.passIndex];
+    stopTimer(false);
+    state.timer = { remaining: seconds, deadline: null, running: false, started: false };
+    paintTimer();
     renderQuestion();
+    saveState();
 });
 document.getElementById("next-round").addEventListener("click", () => {
     const round = getCurrentRound();
@@ -621,8 +866,10 @@ function startTimerIntervalForResume() {
 function resumeTimerCountdown() {
     if (state.timer.remaining <= 0) return;
     state.timer.running = true;
+    state.timer.started = true;
     state.timer.deadline = Date.now() + state.timer.remaining * 1000;
     paintTimer();
+    renderQuestion();
     saveState();
     startTimerIntervalForResume();
 }
@@ -639,7 +886,9 @@ function escapeHtml(value) {
 
 function downloadQuestionsDocument() {
     const roundSections = rounds.map((round) => {
-        const questions = round.questions.length
+        const questions = round.rapidFire
+            ? `<p>${round.questionCount} hardcopy questions across four team books, 5 questions per team. The question text is kept off-screen.</p>`
+            : round.questions.length
             ? round.questions.map((question, index) => `
                 <article class="question">
                     <p class="number">Question ${index + 1}${question.category ? ` | ${escapeHtml(question.category)}` : ""}</p>
@@ -647,10 +896,13 @@ function downloadQuestionsDocument() {
                     <p class="answer"><strong>Answer:</strong> ${escapeHtml(question.answer)}</p>
                 </article>`).join("")
             : "<p>No questions have been added to this round.</p>";
+        const duration = round.rapidFire
+            ? `4 team books | ${round.questionCount} hardcopy questions | 5 per team | ${round.timeLimit} seconds total`
+            : `${round.questions.length} questions | ${round.timeLimit} seconds first turn, then 15/10/5 seconds per pass`;
         return `
             <section class="round">
                 <h2>${escapeHtml(round.title)}</h2>
-                <p class="duration">${round.questions.length} questions | ${round.timeLimit} seconds per question</p>
+                <p class="duration">${escapeHtml(duration)}</p>
                 ${questions}
             </section>`;
     }).join("");
@@ -732,7 +984,11 @@ function registerOfflineSupport() {
 
 function restoreApp() {
     renderRoundPicker();
-    if (state.screen === "question" && getCurrentQuestion()) {
+    const round = getCurrentRound();
+    if (state.screen === "question"
+        && (round.rapidFire
+            ? state.rapidFireStarted && state.rapidFireSeats.length === 4
+            : getCurrentQuestion())) {
         showScreen("question");
         renderQuestion();
         if (state.timer.running) startTimerIntervalForResume();

@@ -91,14 +91,14 @@ a:focus-visible {
 }
 
 .brand strong {
-    font-size: clamp(11px, 1.5vw, 14px);
+    font-size: clamp(13px, 1.6vw, 16px);
     letter-spacing: 0.08em;
 }
 
 .brand small {
     margin-top: 3px;
     color: var(--muted);
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: 0.17em;
 }
 
@@ -165,6 +165,21 @@ h1 {
     color: var(--accent);
 }
 
+.start-screen h1 {
+    font-size: clamp(44px, 6.5vw, 78px);
+    letter-spacing: -0.045em;
+}
+
+.start-screen .eyebrow {
+    font-size: 12px;
+}
+
+.start-screen .intro-copy {
+    max-width: 760px;
+    font-size: clamp(18px, 1.8vw, 21px);
+    line-height: 1.65;
+}
+
 .intro-copy {
     max-width: 650px;
     margin: 18px 0 0;
@@ -186,13 +201,13 @@ h1 {
     border-radius: 7px;
     background: rgba(24, 35, 55, 0.58);
     color: #d7e1ed;
-    font-size: 11px;
+    font-size: 12px;
 }
 
 .school-highlights strong {
     margin-right: 4px;
     color: var(--accent);
-    font-size: 9px;
+    font-size: 10px;
     letter-spacing: 0.08em;
 }
 
@@ -227,20 +242,20 @@ h1 {
 }
 
 .round-card strong {
-    font-size: 20px;
+    font-size: 22px;
 }
 
 .round-card > span {
     margin-top: 8px;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1.45;
 }
 
 .round-card .round-progress {
     margin-top: 16px;
     color: var(--accent);
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.05em;
 }
@@ -254,7 +269,7 @@ h1 {
 
 .helper-copy {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 14px;
 }
 
 .button {
@@ -287,9 +302,9 @@ h1 {
 }
 
 .button-large {
-    min-height: 54px;
+    min-height: 58px;
     padding: 0 24px;
-    font-size: 15px;
+    font-size: 16px;
 }
 
 .button-large span {
@@ -447,6 +462,10 @@ h1 {
     gap: clamp(10px, 2vw, 18px);
 }
 
+.question-grid.is-rapid-fire {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .question-number {
     display: grid;
     min-height: clamp(76px, 10vw, 112px);
@@ -493,6 +512,32 @@ h1 {
     color: var(--accent);
 }
 
+.rapid-fire-book {
+    margin-top: 24px;
+    padding: 21px 23px;
+    border: 1px solid rgba(86, 214, 195, 0.35);
+    border-radius: 12px;
+    background: rgba(24, 35, 55, 0.8);
+}
+
+.rapid-fire-book strong {
+    color: var(--accent);
+    font-size: 19px;
+}
+
+.rapid-fire-book p {
+    margin: 8px 0 0;
+    color: #d7e1ed;
+    font-size: 15px;
+    line-height: 1.55;
+}
+
+#start-rapid-fire {
+    min-height: 58px;
+    margin-top: 18px;
+    font-size: 16px;
+}
+
 .question-screen {
     min-height: min(72vh, 760px);
     display: flex;
@@ -512,6 +557,49 @@ h1 {
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.1em;
+}
+
+.pass-sequence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    margin: 26px 0 0;
+}
+
+.pass-step {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: rgba(24, 35, 55, 0.72);
+    color: #c4cfdd;
+    font-size: 13px;
+    transition: border-color 150ms ease, background 150ms ease, color 150ms ease;
+}
+
+.pass-step strong {
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.pass-step.is-passed {
+    border-color: rgba(86, 214, 195, 0.4);
+    color: #d7e1ed;
+}
+
+.pass-step.is-current {
+    border-color: var(--accent);
+    background: rgba(39, 187, 168, 0.16);
+    color: #fff;
+    box-shadow: inset 0 0 0 1px rgba(86, 214, 195, 0.25);
+}
+
+.pass-step.is-current strong {
+    color: var(--accent);
 }
 
 .timer-card {
@@ -648,6 +736,17 @@ h1 {
     justify-content: space-between;
     padding-top: 17px;
     border-top: 1px solid rgba(164, 184, 209, 0.14);
+}
+
+.question-navigation #back-to-grid {
+    min-height: 58px;
+    padding: 0 25px;
+    font-size: 16px;
+}
+
+.timer-controls #pause-timer {
+    min-height: 58px;
+    font-size: 16px;
 }
 
 .complete-screen {
@@ -805,6 +904,10 @@ h1 {
         gap: 10px;
     }
 
+    .question-grid.is-rapid-fire {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .question-number {
         min-height: 72px;
     }
@@ -873,7 +976,7 @@ h1 {
     }
 
     .school-highlights span {
-        font-size: 10px;
+        font-size: 11px;
     }
 }
 

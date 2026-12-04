@@ -56,6 +56,13 @@
                     <span><i class="legend-dot complete-dot"></i> Completed</span>
                 </div>
                 <div class="question-grid" id="question-grid" aria-label="Question numbers"></div>
+                <section class="rapid-fire-book" id="rapid-fire-book" aria-live="polite" hidden>
+                    <strong id="rapid-fire-book-title"></strong>
+                    <p id="rapid-fire-book-message"></p>
+                </section>
+                <button class="button button-primary button-large" id="start-rapid-fire" type="button" hidden>
+                    Start Timer
+                </button>
                 <p class="empty-round-message" id="empty-round-message" hidden>
                     This round has no questions yet. Add questions to <code>js/questions.js</code> to configure it.
                 </p>
@@ -74,8 +81,14 @@
                         <span class="timer-state" id="timer-state"></span>
                     </div>
                 </div>
+                <div class="pass-sequence" id="pass-sequence" aria-label="Pass order" hidden>
+                    <span class="pass-step" data-pass-index="0">Group A <strong>20 sec</strong></span>
+                    <span class="pass-step" data-pass-index="1">Group B <strong>15 sec</strong></span>
+                    <span class="pass-step" data-pass-index="2">Group C <strong>10 sec</strong></span>
+                    <span class="pass-step" data-pass-index="3">Group D <strong>5 sec</strong></span>
+                </div>
                 <div class="question-content">
-                    <div class="eyebrow">THE QUESTION</div>
+                    <div class="eyebrow" id="question-prompt-label">THE QUESTION</div>
                     <div class="question-category" id="question-category" hidden></div>
                     <h1 class="question-text" id="question-text"></h1>
                     <div class="answer-panel" id="answer-panel" hidden>
@@ -85,8 +98,9 @@
                 </div>
                 <div class="host-controls">
                     <button class="button button-primary" id="toggle-answer" type="button">Show Answer</button>
+                    <button class="button button-secondary" id="pass-question" type="button">Pass to Group B</button>
                     <div class="timer-controls">
-                        <button class="button button-secondary" id="pause-timer" type="button">Pause Timer</button>
+                        <button class="button button-primary button-large" id="pause-timer" type="button">Start Timer</button>
                         <button class="button button-secondary" id="reset-timer" type="button">Reset Timer</button>
                     </div>
                 </div>
